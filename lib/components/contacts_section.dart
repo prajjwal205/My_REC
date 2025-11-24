@@ -118,7 +118,7 @@ class _ContactsSectionState extends State<ContactsSection> {
           ListTile(
             leading: const Icon(Icons.call, color: Colors.black87, size: 30),
             title: const Text(
-              "Contacts",
+              "Emergency Contacts",
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             trailing: Icon(

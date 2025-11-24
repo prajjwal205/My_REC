@@ -24,7 +24,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   // --- 1. NEW: Master lists for all clubs and sports ---
   final List<String> _allClubs = [
-    'SDC', 'IoT', 'Drone', 'WDC', 'LLC', 'Media Club', 'IEEE', 'MDAC', 'Vigyan Club'
+    'SDC', 'IoT', 'IIC', 'WDC', 'LCC', 'Media Club', 'IEEE', 'MDAC', 'Vigyan Club'
   ];
   final List<String> _allSports = [
     'Basketball', 'Volleyball', 'Football', 'Cricket', 'TT', 'Badminton', 'Chess', 'Carrom', 'Athletics'
@@ -172,7 +172,7 @@ class _ProfilePageState extends State<ProfilePage> {
             backgroundColor: Colors.green,
           ),
         );
-        Future.delayed(const Duration(seconds: 1), () {
+        Future.delayed(const Duration(seconds: 0), () {
           if (mounted) {
             Navigator.of(context).pop();
           }
@@ -345,10 +345,16 @@ class _ProfilePageState extends State<ProfilePage> {
               TextFormField(
                 controller: _addressController,
                 decoration: const InputDecoration(
-                  labelText: "Address (Optional)",
+                  labelText: "From",
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.home),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return "Please enter your Address";
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 24),
               Divider(color: Colors.white),

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:sdc/components/rating_widget.dart';
 import 'package:sdc/components/shop_image_carousel.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,13 +12,13 @@ class ShopDetailPage extends StatefulWidget {
   final String? whatsappNumber;
 
   const ShopDetailPage({
-    Key? key,
+    super.key,
     required this.vendorId,
     required this.name,
     required this.description,
     required this.imageUrl,
     this.whatsappNumber,
-  }) : super(key: key);
+  });
 
   @override
   State<ShopDetailPage> createState() => _ShopDetailPageState();
@@ -29,6 +30,8 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
   bool _isLoading = true;
   double _rating = 0.0;
   String? _mapUrl;
+  List<dynamic> _bestFor = [];
+
 
   @override
   void initState() {
@@ -39,18 +42,38 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
 
   Future<void> _fetchShopDetails() async {
     try {
-      final doc =
-      await _firestore.collection('market_vendors').doc(widget.vendorId).get();
+      final doc = await _firestore
+          .collection('market_vendors')
+          .doc(widget.vendorId)
+          .get();
+
       if (doc.exists) {
+        final data = doc.data()!; // define data first
+
         setState(() {
-          _rating = (doc.data()?['rating'] ?? 0).toDouble();
-          _mapUrl = doc.data()?['mapUrl'];
+          // ⭐ Safe rating
+          final rawRating = data['rating'];
+          if (rawRating is int) {
+            _rating = rawRating.toDouble();
+          } else if (rawRating is double) {
+            _rating = rawRating;
+          } else if (rawRating is String) {
+            _rating = double.tryParse(rawRating) ?? 0.0;
+          } else {
+            _rating = 0.0;
+          }
+
+          _mapUrl = data['mapUrl'];
+
+          // ⭐ FIX: fetch Best For list
+          _bestFor = List.from(data['bestFor'] ?? []);
         });
       }
     } catch (e) {
       print("Error fetching shop details: $e");
     }
   }
+
 
   Future<void> _fetchServices() async {
     try {
@@ -78,21 +101,38 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
       return;
     }
 
-    String phone = widget.whatsappNumber!;
+    String phone = widget.whatsappNumber!.trim();
     if (!phone.startsWith('+')) phone = '+91$phone';
 
-    final Uri whatsappUrl = Uri.parse(
-      "https://wa.me/$phone?text=${Uri.encodeComponent('Hello ${widget.name}, I found your shop on the REC Banda App!')}",
-    );
+    final String message =
+        "Hello ${widget.name}, I found your shop on the REC Banda App!";
 
-    if (await canLaunchUrl(whatsappUrl)) {
-      await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
-    } else {
+    // ✅ Use the native app link
+    final Uri whatsappUri = Uri.parse(
+        "whatsapp://send?phone=$phone&text=${Uri.encodeComponent(message)}");
+
+    // ✅ Fallback to web if WhatsApp app not found
+    final Uri webFallbackUri = Uri.parse(
+        "https://wa.me/$phone?text=${Uri.encodeComponent(message)}");
+
+    try {
+      if (await canLaunchUrl(whatsappUri)) {
+        await launchUrl(whatsappUri, mode: LaunchMode.externalApplication);
+      } else if (await canLaunchUrl(webFallbackUri)) {
+        await launchUrl(webFallbackUri, mode: LaunchMode.externalApplication);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Unable to open WhatsApp or WhatsApp Web.")),
+        );
+      }
+    } catch (e) {
+      print("Error launching WhatsApp: $e");
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Could not open WhatsApp.")),
       );
     }
   }
+
 
   void _launchMap() async {
     if (_mapUrl == null || _mapUrl!.isEmpty) {
@@ -119,8 +159,9 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
 
     double titleFont = screenWidth * 0.055;
     double subtitleFont = screenWidth * 0.035;
-
     return Scaffold(
+      backgroundColor: Colors.white,
+
       appBar: AppBar(
         title: Text(widget.name),
         backgroundColor: Colors.blueGrey[900],
@@ -132,187 +173,230 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
         physics: const BouncingScrollPhysics(),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // --- Carousel Section ---
-              ShopImageCarousel(vendorId: widget.vendorId),
-              const SizedBox(height: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
 
-              // --- Shop Title ---
-              // --- Shop Title ---
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.name,
-                      style: TextStyle(
-                        fontSize: titleFont,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                      overflow: TextOverflow.ellipsis, // ✅ Prevent text overflow
-                    ),
-                  ),
-                  const SizedBox(width: 10),
+                // --- Carousel Section ---
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: ShopImageCarousel(vendorId: widget.vendorId),
+                ),
 
-                  // ⭐ Rating (if available)
-                  if (_rating > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.yellow[700],
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
+                const SizedBox(height: 20),
+
+                // ⭐ Rating on Top (Above Best For)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            "Rating: ",
+                          Text(
+                            widget.name,
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
+                              fontSize: screenWidth * 0.060,
+                              fontWeight: FontWeight.bold,
                               color: Colors.black87,
                             ),
                           ),
-                          const Icon(Icons.star, color: Colors.white, size: 16),
-                          const SizedBox(width: 4),
-                          Text(
-                            _rating.toStringAsFixed(1),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
+                          const SizedBox(height: 6),
+                          Transform.scale(
+                            scale: 0.95,
+                            child: RatingWidget(vendorId: widget.vendorId),
                           ),
                         ],
                       ),
                     ),
 
-                  const SizedBox(width: 10),
-
-                  // 📍 Get Directions Button (right side)
-                  ElevatedButton.icon(
-                    onPressed: _launchMap,
-                    icon: const Icon(Icons.directions, size: 16),
-                    label: const Text("Directions"),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blueGrey[800],
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                    ElevatedButton.icon(
+                      onPressed: _launchMap,
+                      icon: const Icon(Icons.directions, size: 16),
+                      label: const Text("Directions"),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blueGrey[800],
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: screenWidth * 0.03,
+                          vertical: screenHeight * 0.008,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        textStyle: TextStyle(
+                          fontSize: screenWidth * 0.030,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                // 🍽️ Best For Section (Moved Below Rating)
+                if (_bestFor.isNotEmpty) ...[
+                  Text(
+                    "Best For",
+                    style: TextStyle(
+                      fontSize: screenWidth * 0.048,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blueGrey[900],
+                    ),
                   ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _bestFor
+                        .map(
+                          (item) => Chip(
+                        label: Text(
+                          item.toString(),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: screenWidth * 0.035,
+                          ),
+                        ),
+                        backgroundColor: Colors.blueGrey[700],
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 20),
                 ],
-              ),
 
-              const SizedBox(height: 10),
-
-              // --- Description ---
-              Text(
-                widget.description,
-                style: TextStyle(
-                  fontSize: subtitleFont,
-                  color: Colors.black54,
-                  height: 1.4,
+                // 📝 Shop Description
+                Text(
+                  widget.description,
+                  style: TextStyle(
+                    fontSize: screenWidth * 0.040,
+                    color: Colors.black87,
+                    height: 1.4,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
 
-              // --- Map Button ---
+                const SizedBox(height: 25),
 
-              const SizedBox(height: 20),
-
-              // --- Services Section ---
-              Text(
-                "Available Services",
-                style: TextStyle(
-                  fontSize: screenWidth * 0.045,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blueGrey[900],
+                // 📌 Services Section
+                Text(
+                  "Available Services",
+                  style: TextStyle(
+                    fontSize: screenWidth * 0.048,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blueGrey[900],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
 
-              _services.isEmpty
-                  ? const Text("No services available for this shop.")
-                  : ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _services.length,
-                itemBuilder: (context, index) {
-                  final service = _services[index];
-                  return Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    elevation: 2,
-                    child: ListTile(
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          service['imageUrl'] ?? '',
-                          width: 60,
-                          height: 60,
-                          fit: BoxFit.cover,
-                          errorBuilder:
-                              (context, error, stackTrace) =>
-                          const Icon(
-                              Icons.image_not_supported),
-                        ),
+                _services.isEmpty
+                    ? const Text("No services available for this shop.")
+                    : ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _services.length,
+                  itemBuilder: (context, index) {
+                    final service = _services[index];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.05),
+                            blurRadius: 6,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                       ),
-                      title: Text(
-                        service['name'] ?? 'Unnamed Service',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(
+                              service['imageUrl'] ?? '',
+                              width: screenWidth * 0.18,
+                              height: screenWidth * 0.18,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.image_not_supported),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  service['name'] ?? 'Unnamed Service',
+                                  style: TextStyle(
+                                    fontSize: screenWidth * 0.042,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  service['description'] ?? '',
+                                  style: TextStyle(
+                                    fontSize: screenWidth * 0.034,
+                                    color: Colors.black54,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            "₹${service['price'] ?? '--'}",
+                            style: TextStyle(
+                              fontSize: screenWidth * 0.040,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green[700],
+                            ),
+                          ),
+                        ],
                       ),
-                      subtitle: Text(
-                        "${service['description'] ?? ''}",
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                      trailing: Text(
-                        "₹${service['price'] ?? '--'}",
-                        style: TextStyle(
-                          fontSize: subtitleFont,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green[700],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
 
-              const SizedBox(height: 30),
+                const SizedBox(height: 30),
 
-              // --- WhatsApp Contact ---
-              Center(
-                child: ElevatedButton.icon(
-                  onPressed: () => _launchWhatsApp(context),
-                  icon: const Icon(Icons.chat_bubble_outline_outlined),
-                  label: const Text("Contact on WhatsApp"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green[600],
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: screenWidth * 0.08,
-                      vertical: screenHeight * 0.018,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                // 💬 WhatsApp Button
+                Center(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _launchWhatsApp(context),
+                    icon: const Icon(Icons.chat),
+                    label: const Text("Contact on WhatsApp"),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green[600],
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: screenWidth * 0.1,
+                        vertical: screenHeight * 0.018,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-            ],
-          ),
+
+                const SizedBox(height: 20),
+              ],
+            )
+
         ),
       ),
     );
   }
+
 }

@@ -111,6 +111,7 @@ class _MarketPageState extends State<MarketPage> {
     final categoryNames = _categories.keys.toList();
 
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: const Text("Atarra Market"),
         backgroundColor: Colors.blueGrey[900],
@@ -297,7 +298,6 @@ class _MarketPageState extends State<MarketPage> {
                           key: ValueKey(shopDoc.id),
                           name: shop['name'] ?? 'No Name',
                           imageUrl: shop['imageUrl'] ?? '',
-                          description: shop['description'] ?? 'No Description',
                           onContactTap: () => _launchWhatsApp(
                               shop['whatsappNumber'], shop['name']),
                           onKnowMoreTap: () {

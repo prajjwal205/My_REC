@@ -34,7 +34,7 @@ class MyTextField extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderSide:
-            BorderSide(color: Colors.blueAccent, width: 2), // Blue border when focused
+            const BorderSide(color: Colors.blueAccent, width: 2), // Blue border when focused
             borderRadius: BorderRadius.circular(12),
           ),
           fillColor: Colors.white, // Background color from image

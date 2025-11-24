@@ -55,7 +55,7 @@ class DefaultFirebaseOptions {
     appId: '1:123782776535:android:d00131b4a326e793e21292',
     messagingSenderId: '123782776535',
     projectId: 'sdcapp-898e8',
-    storageBucket: 'sdcapp-898e8.firebasestorage.app',
+    storageBucket: 'sdcapp-898e8.appspot.com',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
@@ -64,6 +64,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '123782776535',
     projectId: 'sdcapp-898e8',
     storageBucket: 'sdcapp-898e8.firebasestorage.app',
+    androidClientId: '123782776535-84rjon6k5dhn81qqurinl5bfq0s2lbsn.apps.googleusercontent.com',
     iosClientId: '123782776535-9m81j2d5n3n22st6ivdltut72siddgkj.apps.googleusercontent.com',
     iosBundleId: 'com.example.sdc',
   );
@@ -74,6 +75,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '123782776535',
     projectId: 'sdcapp-898e8',
     storageBucket: 'sdcapp-898e8.firebasestorage.app',
+    androidClientId: '123782776535-84rjon6k5dhn81qqurinl5bfq0s2lbsn.apps.googleusercontent.com',
     iosClientId: '123782776535-9m81j2d5n3n22st6ivdltut72siddgkj.apps.googleusercontent.com',
     iosBundleId: 'com.example.sdc',
   );
@@ -87,4 +89,5 @@ class DefaultFirebaseOptions {
     storageBucket: 'sdcapp-898e8.firebasestorage.app',
     measurementId: 'G-1EXX6GX8FN',
   );
+
 }

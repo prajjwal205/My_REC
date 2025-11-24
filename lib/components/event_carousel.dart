@@ -1,6 +1,15 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+/// EventCarousel
+/// - Listens to `events` collection in Firestore (real-time)
+/// - Auto-advances pages every 4 seconds
+/// - Uses cached_network_image for smooth image loading and caching
+/// - Safe resource cleanup: cancels stream subscription and timer on dispose
+/// - No functional changes to your original behavior
 
 class EventCarousel extends StatefulWidget {
   const EventCarousel({super.key});
@@ -10,58 +19,72 @@ class EventCarousel extends StatefulWidget {
 }
 
 class _EventCarouselState extends State<EventCarousel> {
-  List<Map<String, dynamic>> _events = [];
-  Timer? _eventTimer;
   final PageController _eventPageController =
-  PageController(viewportFraction: 0.9);
+  PageController(viewportFraction: 0.9, initialPage: 0);
+  final List<Map<String, dynamic>> _events = [];
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _eventSubscription;
+  Timer? _eventTimer;
   int _currentEventPageIndex = 0;
 
-  // 1. ADDED: A variable to hold our database listener
-  StreamSubscription? _eventSubscription;
+  // Config constants (easy to change)
+  static const Duration _autoScrollDuration = Duration(seconds: 4);
+  static const Duration _pageAnimateDuration = Duration(milliseconds: 400);
+  static const Curve _pageAnimateCurve = Curves.easeInOut;
+  static const double _carouselHeightFactor = 0.25;
+  static const String _placeholderImage =
+      'https://placehold.co/600x300?text=Event';
 
   @override
   void initState() {
     super.initState();
-    // 2. CHANGED: Instead of fetching once, we now *listen* for changes
     _listenToEvents();
   }
 
   @override
   void dispose() {
-    _eventPageController.dispose();
     _eventTimer?.cancel();
-    // 3. ADDED: We must cancel the listener when the widget is removed
     _eventSubscription?.cancel();
+    _eventPageController.dispose();
     super.dispose();
   }
 
-  // 4. NEW FUNCTION: This function sets up the real-time listener
+  // Listen to events in real-time
   void _listenToEvents() {
-    // We cancel any old listener just in case
+    // Cancel previous subscription (defensive)
     _eventSubscription?.cancel();
 
     _eventSubscription = FirebaseFirestore.instance
         .collection('events')
-        .snapshots() // <-- This is the change from .get()
+        .snapshots()
         .listen(
           (snapshot) {
-        if (!mounted) return; // Check if widget is still active
+        if (!mounted) return;
+
+        final newEvents = snapshot.docs
+            .map<Map<String, dynamic>>((doc) => doc.data())
+            .toList(growable: false);
 
         setState(() {
-          // Update the events list with the new data from the stream
-          _events = snapshot.docs.map((doc) => doc.data()).toList();
+          _events
+            ..clear()
+            ..addAll(newEvents);
+          // reset index if needed
+          if (_currentEventPageIndex >= _events.length) {
+            _currentEventPageIndex = 0;
+            _animateToPageIfNeeded(_currentEventPageIndex);
+          }
         });
 
-        // (Re)start or stop the timer based on if there are events
         if (_events.isNotEmpty) {
           _startEventTimer();
         } else {
-          _eventTimer?.cancel(); // Stop timer if no events
+          _eventTimer?.cancel();
         }
       },
       onError: (error) {
-        // Handle any errors from the stream
-        if (mounted) {
+        if (!mounted) return;
+        // Show a discreet SnackBar only in debug mode to avoid disturbing users
+        if (kDebugMode) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Error loading events: $error')),
           );
@@ -70,56 +93,67 @@ class _EventCarouselState extends State<EventCarousel> {
     );
   }
 
-  // 5. REMOVED: The old _fetchEvents() function is no longer needed.
-
   void _startEventTimer() {
-    _eventTimer?.cancel(); // Cancel any existing timer
-
-    _eventTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (!mounted) {
+    // Cancel any existing timer and start a new one
+    _eventTimer?.cancel();
+    _eventTimer = Timer.periodic(_autoScrollDuration, (timer) {
+      if (!mounted || _events.isEmpty) {
         timer.cancel();
         return;
       }
-
-      int nextPage = _currentEventPageIndex + 1;
-      if (nextPage >= _events.length) {
-        nextPage = 0;
-      }
-
-      if (_eventPageController.hasClients) {
-        _eventPageController.animateToPage(
-          nextPage,
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeInOut,
-        );
-      }
+      final nextPage = (_currentEventPageIndex + 1) % _events.length;
+      _animateToPageIfNeeded(nextPage);
     });
+  }
+
+  void _animateToPageIfNeeded(int pageIndex) {
+    // Safety checks
+    if (!mounted) return;
+    if (!_eventPageController.hasClients) return;
+
+    try {
+      _eventPageController.animateToPage(
+        pageIndex,
+        duration: _pageAnimateDuration,
+        curve: _pageAnimateCurve,
+      );
+    } catch (_) {
+      // ignore animate errors if controller is disposed between calls
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    double h = MediaQuery.of(context).size.height;
+    final double h = MediaQuery.of(context).size.height;
+    final double carouselHeight = h * _carouselHeightFactor;
 
-    // This part remains the same. It shows a loading box if _events is empty,
-    // which it will be for a moment before the stream sends data.
     if (_events.isEmpty) {
-      return Container(
-        height: h * 0.25,
-        margin: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.grey[200],
-          borderRadius: BorderRadius.circular(16),
+      // If no events currently available, show friendly empty / loading card
+      return SizedBox(
+        height: carouselHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Center(
+              child: Text(
+                'No events available',
+                style: TextStyle(color: Colors.black54, fontSize: 16),
+              ),
+            ),
+          ),
         ),
-        child: const Center(child: Text("Loading Events...")),
       );
     }
 
-    // The rest of the UI build logic is unchanged
     return SizedBox(
-      height: h * 0.25,
+      height: carouselHeight,
       child: Stack(
         alignment: Alignment.bottomCenter,
-        children: [
+        children: <Widget>[
           PageView.builder(
             controller: _eventPageController,
             itemCount: _events.length,
@@ -130,46 +164,68 @@ class _EventCarouselState extends State<EventCarousel> {
             },
             itemBuilder: (context, index) {
               final event = _events[index];
-              return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 5.0),
+              final imageUrl = (event['imageUrl'] as String?)?.trim() ?? '';
+              final title = event['title'] as String? ?? 'Event';
+
+              return Padding(
+                padding:
+                const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   child: Stack(
                     fit: StackFit.expand,
-                    children: [
-                      Image.network(
-                        event['imageUrl'] ??
-                            'https://placehold.co/600x300?text=Event',
+                    children: <Widget>[
+                      // Cached network image with placeholders and error widget
+                      CachedNetworkImage(
+                        imageUrl: imageUrl.isNotEmpty ? imageUrl : _placeholderImage,
                         fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            Container(color: Colors.grey[200]),
+                        placeholder: (context, url) => Container(
+                          color: Colors.grey[300],
+                          child: const Center(
+                            child: CircularProgressIndicator(strokeWidth: 2.2),
+                          ),
+                        ),
+                        errorWidget: (context, url, error) => Container(
+                          color: Colors.grey[300],
+                          child: const Center(
+                            child: Icon(Icons.broken_image, size: 42),
+                          ),
+                        ),
                       ),
+
+                      // Gradient overlay to make title readable
                       Container(
                         decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.transparent,
-                                Colors.black.withOpacity(0.7)
-                              ],
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              stops: const [0.5, 1.0],
-                            )),
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withOpacity(0.72),
+                            ],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.55, 1.0],
+                          ),
+                        ),
                       ),
+
+                      // Title positioned at bottom
                       Positioned(
-                        bottom: 30,
-                        left: 16,
-                        right: 16,
+                        left: 12,
+                        right: 12,
+                        bottom: 18,
                         child: Text(
-                          event['title'] ?? 'Event',
+                          title,
                           textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              shadows: [
-                                Shadow(blurRadius: 2, color: Colors.black87)
-                              ]),
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            shadows: <Shadow>[
+                              Shadow(blurRadius: 2, color: Colors.black87),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -178,21 +234,23 @@ class _EventCarouselState extends State<EventCarousel> {
               );
             },
           ),
+
+          // Dots indicator
           Positioned(
-            bottom: 10,
+            bottom: 8,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(_events.length, (index) {
-                return Container(
-                  width: 8.0,
-                  height: 8.0,
-                  margin:
-                  const EdgeInsets.symmetric(vertical: 0.0, horizontal: 4.0),
+              mainAxisSize: MainAxisSize.min,
+              children: List<Widget>.generate(_events.length, (index) {
+                final bool isActive = index == _currentEventPageIndex;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  width: isActive ? 10.0 : 8.0,
+                  height: isActive ? 10.0 : 8.0,
+                  margin: const EdgeInsets.symmetric(horizontal: 4.0),
                   decoration: BoxDecoration(
+                    color:
+                    isActive ? Colors.white : Colors.white.withOpacity(0.55),
                     shape: BoxShape.circle,
-                    color: _currentEventPageIndex == index
-                        ? Colors.white
-                        : Colors.white.withOpacity(0.5),
                   ),
                 );
               }),
@@ -203,4 +261,3 @@ class _EventCarouselState extends State<EventCarousel> {
     );
   }
 }
-

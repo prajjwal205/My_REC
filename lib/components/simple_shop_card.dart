@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 class SimpleShopCard extends StatelessWidget {
   final String name;
   final String imageUrl;
-  final String description;
   final VoidCallback onContactTap;
   final VoidCallback onKnowMoreTap;
 
@@ -11,7 +10,6 @@ class SimpleShopCard extends StatelessWidget {
     super.key,
     required this.name,
     required this.imageUrl,
-    required this.description,
     required this.onContactTap,
     required this.onKnowMoreTap,
   });
@@ -29,106 +27,84 @@ class SimpleShopCard extends StatelessWidget {
     double cardPadding = screenWidth * 0.025;
 
     return Card(
-      elevation: 3,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        // Keeps card height consistent across grid cells
-        constraints: const BoxConstraints(minHeight: 200, maxHeight: 350),
-        child: Padding(
-          padding: EdgeInsets.all(cardPadding),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // --- Shop Image ---
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Image.network(
-                    imageUrl,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) {
-                      print("Error loading shop image: $error");
-                      return Container(
-                        color: Colors.grey[200],
-                        child: const Icon(Icons.storefront,
-                            color: Colors.grey, size: 40),
-                      );
-                    },
+
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias, // Ensures image respects rounded corners
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // --- 🖼️ Shop Image ---
+          Expanded(
+            flex: 3,
+            child: Image.network(
+              imageUrl,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, loadingProgress) {
+                if (loadingProgress == null) return child;
+                return const Center(
+                    child: CircularProgressIndicator(strokeWidth: 2));
+              },
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  color: Colors.grey[200],
+                  child: const Icon(
+                    Icons.storefront,
+                    color: Colors.grey,
+                    size: 45,
                   ),
-                ),
+                );
+              },
+            ),
+          ),
 
-                const SizedBox(height: 8),
-
-                // --- Shop Info ---
+          // --- 🏪 Shop Info ---
+          Padding(
+            padding: EdgeInsets.all(cardPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Shop Name
                 Text(
                   name,
-                  style: TextStyle(
-                    fontSize: fontSize + 2,
+                  style: const TextStyle(
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                     color: Colors.black87,
                   ),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                // const SizedBox(height: 4),
-                // Text(
-                //   description,
-                //   style: TextStyle(
-                //     fontSize: fontSize,
-                //     color: Colors.grey[700],
-                //     height: 1.3,
-                //   ),
-                //   maxLines: 3, // Increased a bit since it's scrollable
-                //   overflow: TextOverflow.ellipsis,
-                // ),
-                const SizedBox(height: 10),
 
-                // --- Buttons ---
-                Column(
-                  children: [
-                    SizedBox(height: cardPadding / 2),
-                    SizedBox(
-                      width: double.infinity,
-                      height: buttonHeight,
-                      child: ElevatedButton.icon(
-                        onPressed: onKnowMoreTap,
-                        icon: Icon(Icons.double_arrow_outlined, size: iconSize),
-                        label: Text(
-                          "Know More",
-                          style: TextStyle(
-                            fontSize: fontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueGrey[900],
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          padding: EdgeInsets.symmetric(
-                            vertical: buttonHeight * 0.15,
-                          ),
-                        ),
+                // --- 🔘 Know More Button ---
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: onKnowMoreTap,
+                    icon: Icon(Icons.double_arrow_outlined, size: iconSize),
+                    label: Text(
+                      "Know More",
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ],
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blueGrey[900],
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        vertical: buttonHeight * 0.10,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

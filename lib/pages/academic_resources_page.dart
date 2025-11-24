@@ -109,6 +109,7 @@ class _AcademicResourcesPageState extends State<AcademicResourcesPage>
   Future<void> _fetchResources() async {
     if (_selectedYear == null || _selectedBranch == null) return;
 
+    if (!mounted) return;
     setState(() {
       _isLoadingResources = true;
       _resources = [];
@@ -123,25 +124,36 @@ class _AcademicResourcesPageState extends State<AcademicResourcesPage>
           .orderBy('uploadedAt', descending: true)
           .get();
 
+      if (!mounted) return; // 🔥 Fix async context issue
+
       setState(() {
         _resources = snapshot.docs.map((doc) {
           final data = doc.data();
           data['id'] = doc.id;
           return data;
         }).toList();
+
         _isLoadingResources = false;
       });
+
     } catch (e) {
+
+      if (!mounted) return; // 🔥 Fix async context issue
+
       setState(() {
         _isLoadingResources = false;
       });
+
       if (kDebugMode) {
         print("Error fetching resources: $e");
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text("Error fetching resources.")));
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Error fetching resources.")),
+      );
     }
   }
+
 
   IconData _getIconForResourceType(String type) {
     switch (type) {
@@ -180,6 +192,7 @@ class _AcademicResourcesPageState extends State<AcademicResourcesPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: const Text("Academic Resources"),
         backgroundColor: Colors.blueGrey[900],
@@ -325,52 +338,56 @@ class _AcademicResourcesPageState extends State<AcademicResourcesPage>
 
         // Use ExpansionTile for each subject group
         return Card(
+          color: Colors.white,
           margin: const EdgeInsets.only(bottom: 12.0),
           elevation: 2,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           clipBehavior: Clip.antiAlias,
           child: ExpansionTile(
             title: Text(
-                subject, // e.g., "Operating Systems" or "All Resumes"
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17)
+              subject,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
             ),
-            subtitle: Text("${items.length} item(s)"),
             leading: Icon(
-                resourceType == "Resume"
-                    ? Icons.article_outlined
-                    : Icons.subject_outlined, // Subject icon for papers/notes
-                color: Colors.blueGrey[700]
+              resourceType == "Resume"
+                  ? Icons.article_outlined
+                  : Icons.subject_outlined,
+              color: Colors.blueGrey[700],
             ),
-            initiallyExpanded: resourceType == "Resume", // Auto-expand resume list
-            childrenPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            children: items.map((resource) {
-              // This is the individual link
-              final title = resource['subject'] ?? resource['title'] ?? resource['fileName'] ?? 'Untitled';
-              final type = resource['resourceType'] ?? 'File';
-              final url = resource['downloadUrl'];
-              final subtitle = (resourceType != "Resume" && subject == title)
-                  ? "File: ${resource['fileName'] ?? 'Google Drive Link'}"
-                  : "Type: $type";
 
-              return Tooltip(
-                message: 'Click toopen',
-                child: ListTile(
-                  leading: Icon(_getIconForResourceType(type), color: Colors.blueGrey[700]),
-                  title: Text(
-                    // Show the 'fileName' for papers/notes, but 'title' for resumes
-                      resourceType == "Resume" ? title : (resource['fileName'] ?? title),
-                      style: const TextStyle(fontWeight: FontWeight.w500)
-                  ),
-                  subtitle: Text(subtitle),
-                  trailing: Icon(Icons.open_in_new, color: Colors.green[700]),
-                  onTap: () {
-                    _launchURL(url); // Open the Google Drive link
-                  },
+            // ❌ REMOVED initiallyExpanded
+            // ❌ REMOVED subtitle
+
+            childrenPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+
+            children: items.map((resource) {
+              final fileName = resource['fileName'] ?? "Open File";
+              final url = resource['downloadUrl'];
+
+              return ListTile(
+                leading: Icon(
+                  _getIconForResourceType(resourceType),
+                  color: Colors.blueGrey[700],
                 ),
+
+                // Only show clean filename
+                title: Text(
+                  fileName,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+
+                // ❌ Removed Subtitle
+                // ❌ Removed Tooltip
+
+                trailing: Icon(Icons.open_in_new, color: Colors.green[700]),
+                onTap: () {
+                  _launchURL(url);
+                },
               );
             }).toList(),
           ),
         );
+
       },
     );
   }

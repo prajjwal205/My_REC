@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 class Filter extends StatelessWidget {
   final String? selectedYear;
   final String? selectedBranch;
+  final String? selectedCtType; // 🔹 For CT1 / CT2
   final List<String> years;
   final List<String> branches;
+  final List<String>? ctTypes; // 🔹 For CT Paper filter
   final ValueChanged<String?> onYearChanged;
-  // Use ValueChanged<String?>? for onChanged to allow null (for disabled)
   final ValueChanged<String?>? onBranchChanged;
-  final String? disabledHint; // For 'Common (1st Yr)' text
+  final ValueChanged<String?>? onCtTypeChanged; // 🔹 New callback
+  final String? disabledHint;
+  final bool showCtType; // 🔹 Only visible for CT Paper tab
 
   const Filter({
     super.key,
@@ -19,6 +22,10 @@ class Filter extends StatelessWidget {
     required this.onYearChanged,
     required this.onBranchChanged,
     this.disabledHint,
+    this.showCtType = false, // 🔹 default false
+    this.ctTypes,
+    this.selectedCtType,
+    this.onCtTypeChanged,
   });
 
   @override
@@ -26,50 +33,85 @@ class Filter extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12.0),
       color: Colors.grey[200],
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              value: selectedYear,
+          const Text(
+            "Filter Resources",
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+
+          // Row for Year + Branch
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: selectedYear,
+                  decoration: InputDecoration(
+                    labelText: "Year",
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  hint: const Text("Select Year"),
+                  items: years.map((String year) {
+                    return DropdownMenuItem<String>(
+                        value: year, child: Text(year));
+                  }).toList(),
+                  onChanged: onYearChanged,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: selectedBranch,
+                  decoration: InputDecoration(
+                    labelText: "Branch",
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  hint: const Text("Select Branch"),
+                  disabledHint:
+                  disabledHint != null ? Text(disabledHint!) : null,
+                  items: branches.map((String branch) {
+                    return DropdownMenuItem<String>(
+                        value: branch, child: Text(branch));
+                  }).toList(),
+                  onChanged: onBranchChanged,
+                ),
+              ),
+            ],
+          ),
+
+          // 🔹 Optional CT Type Dropdown (only for CT Paper)
+          if (showCtType && ctTypes != null && ctTypes!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: selectedCtType,
               decoration: InputDecoration(
-                labelText: "Year",
+                labelText: "CT Type",
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 filled: true,
                 fillColor: Colors.white,
               ),
-              hint: const Text("Select Year"),
-              items: years.map((String year) {
-                return DropdownMenuItem<String>(value: year, child: Text(year));
+              hint: const Text("Select CT Type"),
+              items: ctTypes!.map((String type) {
+                return DropdownMenuItem<String>(
+                    value: type, child: Text(type));
               }).toList(),
-              onChanged: onYearChanged, // Use the callback from parent
-              validator: (value) => value == null ? 'Required' : null,
+              onChanged: onCtTypeChanged,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              value: selectedBranch,
-              decoration: InputDecoration(
-                labelText: "Branch",
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                filled: true,
-                fillColor: Colors.white,
-              ),
-              hint: const Text("Select Branch"),
-              disabledHint: disabledHint != null ? Text(disabledHint!) : null,
-              items: branches.map((String branch) {
-                return DropdownMenuItem<String>(value: branch, child: Text(branch));
-              }).toList(),
-              // Disable changing branch if 1st year is selected (logic passed via onChanged)
-              onChanged: onBranchChanged,
-              validator: (value) => value == null ? 'Required' : null,
-            ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
-

@@ -61,11 +61,11 @@ class RestaurantGridItem extends StatelessWidget {
                 Text(
                   name,
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
                   maxLines: 2,
-                  // overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 SizedBox(
                   width: double.infinity,
@@ -86,7 +86,7 @@ class RestaurantGridItem extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       padding: EdgeInsets.symmetric(
-                        vertical: buttonHeight * 0.15,
+                        vertical: buttonHeight * 0.10,
                       ),
                     ),
                   ),

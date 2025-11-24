@@ -41,7 +41,6 @@ class ShopCard extends StatelessWidget {
                   print("Error loading network image $shopImageUrl: $error");
                   return Container(
                     color: Colors.grey[200],
-                    child: Icon(Icons.storefront, color: Colors.grey[400], size: 40),
                   );
                 },
               ),
@@ -61,10 +60,10 @@ class ShopCard extends StatelessWidget {
                         Text(
                           shopName,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                           ),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 4),

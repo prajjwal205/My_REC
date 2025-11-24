@@ -121,7 +121,7 @@ class _ShopImageCarouselState extends State<ShopImageCarousel> {
 
         const SizedBox(height: 8),
         Text(
-          "Shop Gallery",
+          "Shop Photos",
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,

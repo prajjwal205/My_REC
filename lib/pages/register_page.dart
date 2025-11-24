@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:sdc/components/my_button.dart';
 import 'package:sdc/components/my_textfield.dart';
-import 'package:sdc/components/square_tile.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 
 class RegisterPage extends StatefulWidget {
   final Function()? onTap;
-  RegisterPage({super.key, required this.onTap});
+  const RegisterPage({super.key, required this.onTap});
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -16,234 +15,259 @@ class RegisterPage extends StatefulWidget {
 class _RegisterPageState extends State<RegisterPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
-  final confirmedpasswordController = TextEditingController();
+  final confirmedPasswordController = TextEditingController();
 
-  // ✅ function to show error messages
-  void showErrorMessage(String message) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.red,
-        title: const Center(
-          child: Text(
-            'Error',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    confirmedPasswordController.dispose();
+    super.dispose();
+  }
+
+  // ✅ Snackbar for messages
+  void showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Please use google authentication to register'
         ),
-        content: Text(
-          message,
-          style: const TextStyle(color: Colors.white),
-          textAlign: TextAlign.center,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
+        backgroundColor: isError ? Colors.redAccent : Colors.green[600],
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
 
-  // sign user up method
-  void signUserUp() async {
-    // show loading indicator
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return Container(
-          color: Colors.black54,
-          child: const Center(
-            child: SpinKitDualRing(
-              color: Colors.amber,
-              size: 70.0,
-            ),
-          ),
-        );
-      },
-    );
-
+  // ✅ Forgot Password Functionality (actually sends reset email)
+  Future<void> resetPassword() async {
+    if (emailController.text.trim().isEmpty) {
+      showMessage("Please enter your email to reset password.", isError: true);
+      return;
+    }
     try {
-      // check password confirmation
-      if (passwordController.text == confirmedpasswordController.text) {
-        await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: emailController.text.trim(),
-          password: passwordController.text.trim(),
-        );
-        Navigator.pop(context); // close loading indicator
-      } else {
-        Navigator.pop(context);
-        showErrorMessage('Passwords do not match');
-      }
-    } on FirebaseAuthException catch (e) {
-      Navigator.pop(context); // Close loading dialog
-
-      String message;
-
-      if (e.code == 'email-already-in-use') {
-        message = 'This email is already registered.';
-      } else if (e.code == 'invalid-email') {
-        message = 'Please enter a valid email address.';
-      } else if (e.code == 'weak-password') {
-        message = 'Password should be at least 6 characters.';
-      } else {
-        message = e.message ?? 'Registration failed. Please try again.';
-      }
-
-      showErrorMessage(message);
+      await FirebaseAuth.instance
+          .sendPasswordResetEmail(email: emailController.text.trim());
+      showMessage("Password reset link sent to your email!");
+    } catch (e) {
+      showMessage("Error sending reset link. Try again.", isError: true);
     }
   }
+
+
+  // ✅ Sign Up method
+  // 2) Update signUserUp() to send the email right after signup
+  Future<void> signUserUp() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+    final confirmPassword = confirmedPasswordController.text.trim();
+
+    if (email.isEmpty || !email.contains('@')) {
+      showMessage("Please enter a valid email.", isError: true);
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    if (password != confirmPassword) {
+      showMessage("Passwords do not match.", isError: true);
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    try {
+      // ✅ Create user
+      UserCredential cred = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(email: email, password: password);
+
+      // ✅ Get the current user again
+      User? user = FirebaseAuth.instance.currentUser;
+
+      // ✅ Send verification email safely
+      if (user != null) {
+        await user.sendEmailVerification();
+        showMessage("Verification email sent to ${user.email}");
+      } else {
+        showMessage("Unable to find user after registration.", isError: true);
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      // ✅ Sign out immediately (block unverified access)
+      await FirebaseAuth.instance.signOut();
+
+      // ✅ Show success dialog
+      if (mounted) {
+        await showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text("Verify Your Email"),
+            content: const Text(
+                "A verification link has been sent to your email. Please verify before logging in."),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+      }
+
+      // ✅ Clear fields
+      emailController.clear();
+      passwordController.clear();
+      confirmedPasswordController.clear();
+
+    } on FirebaseAuthException catch (e) {
+      String error = "Registration failed: ${e.message}";
+      print("🔥 FirebaseAuth Error: ${e.code} - ${e.message}");
+
+      switch (e.code) {
+        case 'email-already-in-use':
+          error = 'This email is already registered.';
+          break;
+        case 'invalid-email':
+          error = 'Please enter a valid email address.';
+          break;
+        case 'weak-password':
+          error = 'Password must be at least 6 characters.';
+          break;
+        default:
+          error = e.message ?? 'Unknown error occurred.';
+      }
+
+      showMessage(error, isError: true);
+    } catch (e) {
+      print("⚠️ Unexpected error: $e");
+      showMessage("Unexpected error: $e", isError: true);
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+
+
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Color(0xFFF5F5F6), // Lighter top color (approx.)
-            Color(0xFF3A425A), // Darker bottom color (approx.)
+            Color(0xFFF5F5F6),
+            Color(0xFF3A425A),
           ],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
       ),
-
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                horizontal: size.width * 0.03,
+                horizontal: size.width * 0.07,
                 vertical: size.height * 0.03,
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // logo
+                  // 🖼 Logo
                   Image.asset(
-                    'lib/assets/images/sdc_logo.png', // <--- Your logo path here
-                    height: size.height * 0.25,
-                    width: size.width * 0.60,// Adjusted height for a logo
+                    'lib/assets/images/sdc_logo.png',
+                    height: size.height * 0.22,
+                    width: size.width * 0.6,
                   ),
-                  SizedBox(height: size.height * 0.001),
+                  SizedBox(height: size.height * 0.02),
 
-                  // welcome text
+                  // ✨ Welcome Text
                   Text(
-                    'Welcome back you\'ve been missed!',
-                    style: TextStyle(color: Colors.grey[200], fontSize: 16),
+                    "Join REC Banda Community!",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: size.width * 0.045,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  SizedBox(height: size.height * 0.04),
+                  SizedBox(height: size.height * 0.02),
 
-                  // username textfield
+                  // 📧 Email Field
                   MyTextField(
                     controller: emailController,
-                    hintText: 'Username',
+                    hintText: 'Email Address',
                     obscureText: false,
                   ),
-                  SizedBox(height: size.height * 0.015),
+                  SizedBox(height: size.height * 0.02),
 
-                  // password textfield
+                  // 🔒 Password Field
                   MyTextField(
                     controller: passwordController,
                     hintText: 'Password',
                     obscureText: true,
                   ),
-                  SizedBox(height: size.height * 0.010),
+                  SizedBox(height: size.height * 0.015),
 
-                  // confirm password textfield
+                  // 🔁 Confirm Password
                   MyTextField(
-                    controller: confirmedpasswordController,
+                    controller: confirmedPasswordController,
                     hintText: 'Confirm Password',
                     obscureText: true,
                   ),
-                  SizedBox(height: size.height * 0.015),
 
-                  // forgot password
+                  // 🔹 Forgot Password
                   Padding(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: MediaQuery.of(context).size.width * 0.06),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
+                    padding:
+                    EdgeInsets.only(top: size.height * 0.01, right: 8.0),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: GestureDetector(
+                        onTap: resetPassword,
+                        child: Text(
                           'Forgot Password?',
-                          style: TextStyle(color: Colors.grey[100]),
+                          style: TextStyle(
+                            color: Colors.grey[100],
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                   SizedBox(height: size.height * 0.03),
 
-                  // sign up button
-                  MyButton(
+                  // 🔘 Sign Up Button
+                  _isLoading
+                      ? const SpinKitDualRing(
+                    color: Colors.amber,
+                    size: 60,
+                  )
+                      : MyButton(
                     text: 'Sign Up',
                     onTap: signUserUp,
                   ),
                   SizedBox(height: size.height * 0.04),
 
-                  // or continue with
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 25.0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Divider(
-                            thickness: 0.5,
-                            color: Colors.grey[400],
-                          ),
-                        ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                              horizontal:
-                              MediaQuery.of(context).size.height * .02),
-                          child: Text(
-                            'Or continue with',
-                            style: TextStyle(color: Colors.grey[100]),
-                          ),
-                        ),
-                        Expanded(
-                          child: Divider(
-                            thickness: 0.5,
-                            color: Colors.grey[400],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: size.height * 0.015),
-
-                  // social login buttons
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SquareTile(imagePath: 'lib/assets/images/goole1.png'),
-                      SizedBox(width: size.width * 0.06),
-                      SquareTile(imagePath: 'lib/assets/images/appler.png'),
-                      SizedBox(width: size.width * 0.06),
-                      SquareTile(imagePath: 'lib/assets/images/otp.png'),
-                    ],
-                  ),
-                  SizedBox(height: size.height * 0.04),
-
-                  // already have an account
+                  // 👥 Already Have Account
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Already have an account?',
+                        "Already have an account?",
                         style: TextStyle(color: Colors.grey[100]),
                       ),
                       const SizedBox(width: 4),
                       GestureDetector(
                         onTap: widget.onTap,
                         child: const Text(
-                          'Login now',
+                          "Login now",
                           style: TextStyle(
                             color: Colors.blue,
                             fontWeight: FontWeight.bold,
@@ -252,7 +276,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       ),
                     ],
                   ),
-                  SizedBox(height: size.height * 0.01),
+                  SizedBox(height: size.height * 0.02),
                 ],
               ),
             ),

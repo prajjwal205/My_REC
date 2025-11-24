@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:sdc/pages/login_or_register.dart';
-import 'package:sdc/pages/login_page.dart';
 import 'home_page.dart';
 import 'package:flutter/material.dart';
 
@@ -22,12 +21,12 @@ class AuthPage extends StatelessWidget {
           }
           // user is logged in
           if (snapshot.hasData) {
-            return  HomePage();
+            return  const HomePage();
           }
 
           // user is not Logged in
           else {
-            return LoginOrRegisterPage();
+            return const LoginOrRegisterPage();
           }
         }
           ),
